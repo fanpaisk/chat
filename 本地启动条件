@@ -1,0 +1,12 @@
+在项目根目录 G:\webstorm\project\chat 重新开一个终端，执行：
+    后端
+  npm.cmd run dev:backend
+  PS G:\webstorm\project\chat\backend> node .\dist\src\main.js
+  用户端：
+    npm.cmd run dev:user
+    管理端：
+    npm.cmd run dev:admin
+    如果它们已经在跑，先到各自终端按 Ctrl+C 停掉，再重新执行。
+    默认地址还是：
+    - 用户端：http://localhost:5173
+    - 管理端：http://localhost:5174

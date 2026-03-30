@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  username              String                 @unique(map: "uk_username") @db.VarChar(64)
+  passwordHash          String                 @map("password_hash") @db.VarChar(255)
+  role                  String                 @default("USER") @db.VarChar(32)
+  accountStatus         String                 @default("ACTIVE") @map("account_status") @db.VarChar(32)
+  nickname              String?                @db.VarChar(64)
+  avatarUrl             String?                @map("avatar_url") @db.VarChar(512)
+  memberExpireAt        DateTime?              @map("member_expire_at")
+  lastLoginAt           DateTime?              @map("last_login_at")
+  lastLoginIp           String?                @map("last_login_ip") @db.VarChar(64)
+  registerIp            String?                @map("register_ip") @db.VarChar(64)
+  remark                String?                @db.VarChar(255)
+  createdAt             DateTime               @default(now()) @map("created_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
+  loginLogs             UserLoginLog[]
+  refreshTokens         UserRefreshToken[]
+  membershipRecords     UserMembershipRecord[] @relation("MembershipRecordUser")
+  operatedMemberships   UserMembershipRecord[] @relation("MembershipRecordOperator")
+  createdPlans          MembershipPlan[]       @relation("PlanCreatedBy")
+  updatedPlans          MembershipPlan[]       @relation("PlanUpdatedBy")
+  paymentOrders         PaymentOrder[]
+  conversations         Conversation[]
+  conversationMessages  ConversationMessage[]
+  aiCallLogs            AiCallLog[]
+  adminOperationLogs    AdminOperationLog[]
+  updatedConfigs        SystemConfig[]
+  createdPaymentConfigs PaymentConfig[]        @relation("PaymentConfigCreatedBy")
+  updatedPaymentConfigs PaymentConfig[]        @relation("PaymentConfigUpdatedBy")
+  createdAiModels       AiModel[]              @relation("AiModelCreatedBy")
+  updatedAiModels       AiModel[]              @relation("AiModelUpdatedBy")
+
+  @@index([role], map: "idx_role")
+  @@index([memberExpireAt], map: "idx_member_expire_at")
+  @@index([accountStatus], map: "idx_account_status")
+  @@map("users")
+}
+
+model UserLoginLog {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  userId      BigInt?  @map("user_id") @db.UnsignedBigInt
+  username    String   @db.VarChar(64)
+  ip          String?  @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  loginResult String   @map("login_result") @db.VarChar(32)
+  failReason  String?  @map("fail_reason") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId], map: "idx_user_id")
+  @@index([username], map: "idx_username")
+  @@index([createdAt], map: "idx_created_at")
+  @@map("user_login_logs")
+}
+
+model UserRefreshToken {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  userId     BigInt   @map("user_id") @db.UnsignedBigInt
+  tokenHash  String   @unique(map: "uk_token_hash") @map("token_hash") @db.VarChar(255)
+  deviceType String?  @map("device_type") @db.VarChar(64)
+  deviceName String?  @map("device_name") @db.VarChar(128)
+  ip         String?  @db.VarChar(64)
+  expiresAt  DateTime @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([userId], map: "idx_user_id")
+  @@index([expiresAt], map: "idx_expires_at")
+  @@map("user_refresh_tokens")
+}
+
+model MembershipPlan {
+  id                BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  planName          String                 @map("plan_name") @db.VarChar(64)
+  amountCent        Int                    @map("amount_cent") @db.UnsignedInt
+  durationDays      Int                    @map("duration_days") @db.UnsignedInt
+  description       String?                @db.VarChar(255)
+  status            String                 @default("ENABLED") @db.VarChar(32)
+  sortOrder         Int                    @default(0) @map("sort_order")
+  isDeleted         Boolean                @default(false) @map("is_deleted")
+  createdBy         BigInt?                @map("created_by") @db.UnsignedBigInt
+  updatedBy         BigInt?                @map("updated_by") @db.UnsignedBigInt
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  creator           User?                  @relation("PlanCreatedBy", fields: [createdBy], references: [id])
+  updater           User?                  @relation("PlanUpdatedBy", fields: [updatedBy], references: [id])
+  membershipRecords UserMembershipRecord[]
+  paymentOrders     PaymentOrder[]
+
+  @@index([status, sortOrder], map: "idx_status_sort")
+  @@index([isDeleted], map: "idx_is_deleted")
+  @@map("membership_plans")
+}
+
+model UserMembershipRecord {
+  id             BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  userId         BigInt          @map("user_id") @db.UnsignedBigInt
+  changeType     String          @map("change_type") @db.VarChar(32)
+  sourceOrderId  BigInt?         @map("source_order_id") @db.UnsignedBigInt
+  planId         BigInt?         @map("plan_id") @db.UnsignedBigInt
+  beforeExpireAt DateTime?       @map("before_expire_at")
+  afterExpireAt  DateTime?       @map("after_expire_at")
+  changeDays     Int             @default(0) @map("change_days")
+  operatorUserId BigInt?         @map("operator_user_id") @db.UnsignedBigInt
+  remark         String?         @db.VarChar(255)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  user           User            @relation("MembershipRecordUser", fields: [userId], references: [id])
+  operator       User?           @relation("MembershipRecordOperator", fields: [operatorUserId], references: [id])
+  paymentOrder   PaymentOrder?   @relation(fields: [sourceOrderId], references: [id])
+  plan           MembershipPlan? @relation(fields: [planId], references: [id])
+
+  @@index([userId, createdAt], map: "idx_user_id_created_at")
+  @@index([sourceOrderId], map: "idx_source_order_id")
+  @@index([planId], map: "idx_plan_id")
+  @@map("user_membership_records")
+}
+
+model PaymentConfig {
+  id                 BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  gatewayCode        String         @unique(map: "uk_gateway_code") @map("gateway_code") @db.VarChar(64)
+  gatewayName        String         @map("gateway_name") @db.VarChar(128)
+  merchantId         String?        @map("merchant_id") @db.VarChar(128)
+  appId              String?        @map("app_id") @db.VarChar(128)
+  apiKeyEncrypted    String?        @map("api_key_encrypted") @db.Text
+  apiSecretEncrypted String?        @map("api_secret_encrypted") @db.Text
+  notifyUrl          String?        @map("notify_url") @db.VarChar(512)
+  returnUrl          String?        @map("return_url") @db.VarChar(512)
+  extraConfigJson    Json?          @map("extra_config_json")
+  status             String         @default("ENABLED") @db.VarChar(32)
+  isDefault          Boolean        @default(false) @map("is_default")
+  createdBy          BigInt?        @map("created_by") @db.UnsignedBigInt
+  updatedBy          BigInt?        @map("updated_by") @db.UnsignedBigInt
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  creator            User?          @relation("PaymentConfigCreatedBy", fields: [createdBy], references: [id])
+  updater            User?          @relation("PaymentConfigUpdatedBy", fields: [updatedBy], references: [id])
+  paymentOrders      PaymentOrder[]
+
+  @@index([status, isDefault], map: "idx_status_default")
+  @@map("payment_configs")
+}
+
+model PaymentOrder {
+  id                BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  orderNo           String                 @unique(map: "uk_order_no") @map("order_no") @db.VarChar(64)
+  userId            BigInt                 @map("user_id") @db.UnsignedBigInt
+  planId            BigInt                 @map("plan_id") @db.UnsignedBigInt
+  paymentConfigId   BigInt?                @map("payment_config_id") @db.UnsignedBigInt
+  amountCent        Int                    @map("amount_cent") @db.UnsignedInt
+  currency          String                 @default("CNY") @db.VarChar(16)
+  status            String                 @default("PENDING") @db.VarChar(32)
+  paymentChannel    String?                @map("payment_channel") @db.VarChar(64)
+  thirdPartyOrderNo String?                @map("third_party_order_no") @db.VarChar(128)
+  subject           String?                @db.VarChar(128)
+  body              String?                @db.VarChar(255)
+  paidAt            DateTime?              @map("paid_at")
+  closedAt          DateTime?              @map("closed_at")
+  expireAt          DateTime?              @map("expire_at")
+  clientIp          String?                @map("client_ip") @db.VarChar(64)
+  clientUserAgent   String?                @map("client_user_agent") @db.VarChar(512)
+  extraDataJson     Json?                  @map("extra_data_json")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  user              User                   @relation(fields: [userId], references: [id])
+  plan              MembershipPlan         @relation(fields: [planId], references: [id])
+  paymentConfig     PaymentConfig?         @relation(fields: [paymentConfigId], references: [id])
+  callbacks         PaymentCallback[]
+  membershipRecords UserMembershipRecord[]
+
+  @@index([userId, createdAt], map: "idx_user_id_created_at")
+  @@index([planId], map: "idx_plan_id")
+  @@index([status, createdAt], map: "idx_status_created_at")
+  @@index([thirdPartyOrderNo], map: "idx_third_party_order_no")
+  @@map("payment_orders")
+}
+
+model PaymentCallback {
+  id                 BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  orderId            BigInt?       @map("order_id") @db.UnsignedBigInt
+  orderNo            String?       @map("order_no") @db.VarChar(64)
+  thirdPartyOrderNo  String?       @map("third_party_order_no") @db.VarChar(128)
+  gatewayCode        String?       @map("gateway_code") @db.VarChar(64)
+  callbackStatus     String        @default("RECEIVED") @map("callback_status") @db.VarChar(32)
+  verifyResult       String?       @map("verify_result") @db.VarChar(32)
+  requestHeadersJson Json?         @map("request_headers_json")
+  requestBodyRaw     String?       @map("request_body_raw") @db.LongText
+  responseBodyRaw    String?       @map("response_body_raw") @db.LongText
+  errorMessage       String?       @map("error_message") @db.VarChar(512)
+  receivedAt         DateTime      @default(now()) @map("received_at")
+  processedAt        DateTime?     @map("processed_at")
+  paymentOrder       PaymentOrder? @relation(fields: [orderId], references: [id])
+
+  @@index([orderId], map: "idx_order_id")
+  @@index([orderNo], map: "idx_order_no")
+  @@index([thirdPartyOrderNo], map: "idx_third_party_order_no")
+  @@index([receivedAt], map: "idx_received_at")
+  @@map("payment_callbacks")
+}
+
+model AiModel {
+  id               BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  modelName        String                @map("model_name") @db.VarChar(128)
+  providerName     String                @map("provider_name") @db.VarChar(128)
+  providerCode     String                @map("provider_code") @db.VarChar(64)
+  baseUrl          String                @map("base_url") @db.VarChar(512)
+  apiKeyEncrypted  String?               @map("api_key_encrypted") @db.Text
+  modelCode        String                @map("model_code") @db.VarChar(128)
+  temperature      Decimal?              @db.Decimal(3, 2)
+  maxOutputTokens  Int?                  @map("max_output_tokens") @db.UnsignedInt
+  timeoutMs        Int                   @default(60000) @map("timeout_ms") @db.UnsignedInt
+  status           String                @default("ENABLED") @db.VarChar(32)
+  sortOrder        Int                   @default(0) @map("sort_order")
+  isDefault        Boolean               @default(false) @map("is_default")
+  extraConfigJson  Json?                 @map("extra_config_json")
+  createdBy        BigInt?               @map("created_by") @db.UnsignedBigInt
+  updatedBy        BigInt?               @map("updated_by") @db.UnsignedBigInt
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+  creator          User?                 @relation("AiModelCreatedBy", fields: [createdBy], references: [id])
+  updater          User?                 @relation("AiModelUpdatedBy", fields: [updatedBy], references: [id])
+  conversations    Conversation[]
+  messages         ConversationMessage[]
+  callLogs         AiCallLog[]
+
+  @@index([status, sortOrder], map: "idx_status_sort")
+  @@index([isDefault], map: "idx_is_default")
+  @@index([providerCode], map: "idx_provider_code")
+  @@map("ai_models")
+}
+
+model Conversation {
+  id            BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  userId        BigInt                @map("user_id") @db.UnsignedBigInt
+  title         String                @db.VarChar(255)
+  modelId       BigInt?               @map("model_id") @db.UnsignedBigInt
+  status        String                @default("ACTIVE") @db.VarChar(32)
+  messageCount  Int                   @default(0) @map("message_count") @db.UnsignedInt
+  lastMessageAt DateTime?             @map("last_message_at")
+  pinnedAt      DateTime?             @map("pinned_at")
+  deletedAt     DateTime?             @map("deleted_at")
+  createdAt     DateTime              @default(now()) @map("created_at")
+  updatedAt     DateTime              @updatedAt @map("updated_at")
+  user          User                  @relation(fields: [userId], references: [id])
+  model         AiModel?              @relation(fields: [modelId], references: [id])
+  messages      ConversationMessage[]
+  aiCallLogs    AiCallLog[]
+
+  @@index([userId, lastMessageAt], map: "idx_user_id_last_message_at")
+  @@index([userId, status], map: "idx_user_id_status")
+  @@index([modelId], map: "idx_model_id")
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  conversationId BigInt        @map("conversation_id") @db.UnsignedBigInt
+  userId         BigInt        @map("user_id") @db.UnsignedBigInt
+  modelId        BigInt?       @map("model_id") @db.UnsignedBigInt
+  role           String        @db.VarChar(16)
+  content        String        @db.LongText
+  seq            Int           @db.UnsignedInt
+  roundNo        Int?          @map("round_no") @db.UnsignedInt
+  inputTokens    Int?          @map("input_tokens") @db.UnsignedInt
+  outputTokens   Int?          @map("output_tokens") @db.UnsignedInt
+  finishReason   String?       @map("finish_reason") @db.VarChar(64)
+  requestId      String?       @map("request_id") @db.VarChar(128)
+  errorCode      String?       @map("error_code") @db.VarChar(64)
+  errorMessage   String?       @map("error_message") @db.VarChar(512)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  conversation   Conversation  @relation(fields: [conversationId], references: [id])
+  user           User          @relation(fields: [userId], references: [id])
+  model          AiModel?      @relation(fields: [modelId], references: [id])
+  aiCallLogs     AiCallLog[]
+
+  @@unique([conversationId, seq], map: "uk_conversation_seq")
+  @@index([conversationId, createdAt], map: "idx_conversation_id_created_at")
+  @@index([userId, createdAt], map: "idx_user_id_created_at")
+  @@index([conversationId, roundNo], map: "idx_round_no")
+  @@map("conversation_messages")
+}
+
+model AiCallLog {
+  id                  BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
+  userId              BigInt               @map("user_id") @db.UnsignedBigInt
+  conversationId      BigInt?              @map("conversation_id") @db.UnsignedBigInt
+  messageId           BigInt?              @map("message_id") @db.UnsignedBigInt
+  modelId             BigInt?              @map("model_id") @db.UnsignedBigInt
+  providerCode        String?              @map("provider_code") @db.VarChar(64)
+  requestPayloadJson  Json?                @map("request_payload_json")
+  responsePayloadJson Json?                @map("response_payload_json")
+  httpStatus          Int?                 @map("http_status")
+  successFlag         Boolean              @default(false) @map("success_flag")
+  latencyMs           Int?                 @map("latency_ms") @db.UnsignedInt
+  errorCode           String?              @map("error_code") @db.VarChar(64)
+  errorMessage        String?              @map("error_message") @db.VarChar(512)
+  createdAt           DateTime             @default(now()) @map("created_at")
+  user                User                 @relation(fields: [userId], references: [id])
+  conversation        Conversation?        @relation(fields: [conversationId], references: [id])
+  message             ConversationMessage? @relation(fields: [messageId], references: [id])
+  model               AiModel?             @relation(fields: [modelId], references: [id])
+
+  @@index([userId, createdAt], map: "idx_user_id_created_at")
+  @@index([modelId, createdAt], map: "idx_model_id_created_at")
+  @@index([successFlag, createdAt], map: "idx_success_flag_created_at")
+  @@map("ai_call_logs")
+}
+
+model AdminOperationLog {
+  id                  BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  adminUserId         BigInt   @map("admin_user_id") @db.UnsignedBigInt
+  module              String   @db.VarChar(64)
+  action              String   @db.VarChar(64)
+  targetType          String?  @map("target_type") @db.VarChar(64)
+  targetId            String?  @map("target_id") @db.VarChar(64)
+  requestMethod       String?  @map("request_method") @db.VarChar(16)
+  requestPath         String?  @map("request_path") @db.VarChar(255)
+  requestIp           String?  @map("request_ip") @db.VarChar(64)
+  operationDetailJson Json?    @map("operation_detail_json")
+  createdAt           DateTime @default(now()) @map("created_at")
+  adminUser           User     @relation(fields: [adminUserId], references: [id])
+
+  @@index([adminUserId, createdAt], map: "idx_admin_user_id_created_at")
+  @@index([module, createdAt], map: "idx_module_created_at")
+  @@map("admin_operation_logs")
+}
+
+model SystemConfig {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  configKey   String   @unique(map: "uk_config_key") @map("config_key") @db.VarChar(128)
+  configValue String?  @map("config_value") @db.LongText
+  valueType   String   @default("STRING") @map("value_type") @db.VarChar(32)
+  description String?  @db.VarChar(255)
+  updatedBy   BigInt?  @map("updated_by") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updater     User?    @relation(fields: [updatedBy], references: [id])
+
+  @@map("system_configs")
+}
